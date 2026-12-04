@@ -615,6 +615,39 @@ func TestStaleTagsAreRetried(t *testing.T) {
 	}
 }
 
+// The retry waits staleRetryDelay from the last refusal, not from the end of the run.
+func TestRetryAtCountsFromLastRefusal(t *testing.T) {
+	defer func(d time.Duration) { staleRetryDelay = d }(staleRetryDelay)
+	staleRetryDelay = 30 * time.Second
+	early := time.Date(2026, 12, 4, 6, 0, 0, 0, time.UTC)
+	late := early.Add(20 * time.Second)
+	got := retryAt([]staleCheck{{at: late}, {at: early}})
+	if want := late.Add(30 * time.Second); !got.Equal(want) {
+		t.Errorf("retryAt = %v, want %v", got, want)
+	}
+}
+
+// Retried groups share one FreshSince, so groups on the same repo share one request.
+func TestStaleRetriesShareFreshSince(t *testing.T) {
+	at := time.Date(2026, 10, 18, 6, 0, 0, 0, time.UTC)
+	reg := &countingRegistry{calls: map[string]int{}, stale: at, staleFor: 2}
+	list := []docker.Container{ctr("a", "team/app:1.0.0", "sha256:1"), ctr("b", "team/app:1.0.0", "sha256:2")}
+	s := New(listSource{list: list}, reg, openStore(t, filepath.Join(t.TempDir(), "t.db")), quiet)
+	s.Start(context.Background(), TriggerSchedule)
+	waitDone(t, s)
+	if len(reg.fresh) != 4 {
+		t.Fatalf("tag list calls = %d, want 4 (two checks, two retries)", len(reg.fresh))
+	}
+	if reg.fresh[2].IsZero() || !reg.fresh[2].Equal(reg.fresh[3]) {
+		t.Errorf("retry FreshSince = %v and %v, want one shared time", reg.fresh[2], reg.fresh[3])
+	}
+	for _, c := range list {
+		if e, ok := s.Result(c); !ok || !e.Result.TagsFrom.IsZero() {
+			t.Errorf("%s after retry = %+v ok=%v, want a fresh list", c.Name, e, ok)
+		}
+	}
+}
+
 // History records each image change between successful checks, starting with a
 // "tracking started" row, and continues across failed checks and restarts.
 func TestHistory(t *testing.T) {

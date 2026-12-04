@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -35,7 +36,7 @@ const (
 	errCancelled = "cancelled at shutdown"
 )
 
-// staleRetryDelay is how long a run waits, once every image is checked, before asking again
+// staleRetryDelay is how long after the last refusal a run asks again, once every image is checked,
 // for the tag lists the registry rate-limited (a variable so tests can skip the wait).
 var staleRetryDelay = 30 * time.Second
 
@@ -458,7 +459,7 @@ func (s *Service) run(ctx context.Context, trigger string, started time.Time) {
 				save(g, entry)
 				s.mu.Lock()
 				if isStale {
-					stale = append(stale, staleCheck{g, entry})
+					stale = append(stale, staleCheck{g, entry, time.Now()})
 				}
 				s.status.Done++
 				s.mu.Unlock()
@@ -513,40 +514,65 @@ dispatch:
 	}
 }
 
-// staleCheck is a group checked from an older tag list, with that result.
+// staleCheck is a group checked from an older tag list, with that result and when it came.
 type staleCheck struct {
 	g     *group
 	entry Entry
+	at    time.Time
 }
 
-// retryStale checks the groups whose tag list the registry rate-limited once more, after
-// staleRetryDelay, asking the registry again rather than reusing the refusal. Only a result
-// from a fresh list replaces the one already saved; another refusal keeps it. Either way the
-// after-check hook then runs on the result kept.
+// retryAt is when the stale checks may ask again: staleRetryDelay after the last refusal,
+// so a refusal early in a long run needs little or no wait at the end.
+func retryAt(checks []staleCheck) time.Time {
+	var last time.Time
+	for _, sc := range checks {
+		if sc.at.After(last) {
+			last = sc.at
+		}
+	}
+	return last.Add(staleRetryDelay)
+}
+
+// retryStale checks the groups whose tag list the registry rate-limited once more, at
+// retryAt, asking the registry again rather than reusing the refusal. The retries share one
+// FreshSince, so groups on the same repo share one request (or refusal), and run workers at
+// a time. Only a result from a fresh list replaces the one already saved; another refusal
+// keeps it. Either way the after-check hook then runs on the result kept.
 func (s *Service) retryStale(ctx context.Context, checks []staleCheck, save, after func(*group, Entry)) {
 	if len(checks) == 0 {
 		return
 	}
-	select {
-	case <-time.After(staleRetryDelay):
-	case <-ctx.Done():
-		return
-	}
-	fresh := 0
-	for _, sc := range checks {
-		entry := s.checkOne(registry.FreshSince(ctx, time.Now()), sc.g.containers[0], sc.g.rules)
-		if ctx.Err() != nil {
+	if wait := time.Until(retryAt(checks)); wait > 0 {
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
 			return
 		}
-		if entry.Err == "" && entry.Result.TagsFrom.IsZero() {
-			save(sc.g, entry)
-			fresh++
-		} else {
-			entry = sc.entry
-		}
-		after(sc.g, entry)
 	}
-	s.log.Info("check: retried rate-limited tag lists", "images", len(checks), "fresh", fresh)
+	freshCtx := registry.FreshSince(ctx, time.Now())
+	var fresh atomic.Int32
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, workers)
+	for _, sc := range checks {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			entry := s.checkOne(freshCtx, sc.g.containers[0], sc.g.rules)
+			if ctx.Err() != nil {
+				return
+			}
+			if entry.Err == "" && entry.Result.TagsFrom.IsZero() {
+				save(sc.g, entry)
+				fresh.Add(1)
+			} else {
+				entry = sc.entry
+			}
+			after(sc.g, entry)
+		}()
+	}
+	wg.Wait()
+	s.log.Info("check: retried rate-limited tag lists", "images", len(checks), "fresh", fresh.Load())
 }
 
 // runFollowUps runs the follow-ups AfterCheck queued, followUpWorkers at a time, until
