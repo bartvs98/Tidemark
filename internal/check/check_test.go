@@ -594,7 +594,7 @@ func TestStaleTagsAreRetried(t *testing.T) {
 			s := New(listSource{list: []docker.Container{app}}, reg, openStore(t, filepath.Join(t.TempDir(), "t.db")), quiet)
 			var hooked []resolve.Result
 			s.SetAfterCheck(func(_ context.Context, _ docker.Container, _ rules.Rules, r resolve.Result) func(context.Context) {
-				hooked = append(hooked, r) // workers are done before the retry, so no race
+				hooked = append(hooked, r) // one image: the hook never runs twice at once (retries run in parallel)
 				return nil
 			})
 			s.Start(context.Background(), TriggerSchedule) // no FreshSince of its own
