@@ -110,4 +110,86 @@ describe('TmTimeChart', () => {
     expect(el.querySelector('svg')).toBeNull();
     expect(el.textContent).toContain('Fills in after a few check runs');
   });
+
+  describe('with a part series', () => {
+    const secs = (v: number) => `${v / 1000} s`;
+
+    @Component({
+      imports: [TmTimeChart],
+      template: `<tm-time-chart label="Check duration" [points]="points()" [format]="secs" valueLabel="Duration" [partLabel]="partLabel()" />`,
+    })
+    class PartHost {
+      points = signal<TimePoint[]>([
+        { at: '2026-10-01T06:00:00Z', value: 4000 },
+        { at: '2026-10-08T06:00:00Z', value: 30_000, part: 26_000 },
+        { at: '2026-10-15T06:00:00Z', value: 5000 },
+      ]);
+      partLabel = signal<string | undefined>('Retry wait');
+      secs = secs;
+    }
+
+    async function renderParts() {
+      const fixture = TestBed.createComponent(PartHost);
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      return { fixture, host: fixture.componentInstance, el, svg: () => el.querySelector('svg')! };
+    }
+
+    it('draws the part as a muted area under the line, with a legend', async () => {
+      const { el } = await renderParts();
+      const part = el.querySelector<SVGPathElement>('.tm-chart-part')!;
+      expect(part).not.toBeNull();
+      expect(part.style.fill).toBe('var(--color-fg-subtle)');
+      // Under the line: drawn before it.
+      const paths = [...el.querySelectorAll('path')].map((p) => p.getAttribute('class'));
+      expect(paths).toEqual(['tm-chart-area', 'tm-chart-part', 'tm-chart-line']);
+      expect(el.querySelectorAll('.tm-chart-line').length).toBe(1);
+      const legend = [...el.querySelectorAll('ul[aria-hidden="true"] li')].map((li) => li.textContent!.trim());
+      expect(legend).toEqual(['Duration', 'Retry wait']);
+    });
+
+    it('adds the part to the readout when the point has one', async () => {
+      const { fixture, svg } = await renderParts();
+      const key = (k: string) => svg().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+      key('ArrowLeft'); // latest point: no part
+      await fixture.whenStable();
+      expect(tip()!.textContent).toContain('5 s');
+      expect(tip()!.textContent).toContain('Duration');
+      expect(tip()!.textContent).not.toContain('Retry wait');
+
+      key('ArrowLeft');
+      await fixture.whenStable();
+      expect(tip()!.textContent).toContain('30 s');
+      expect(tip()!.textContent).toContain('26 s');
+      expect(tip()!.textContent).toContain('Retry wait');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await fixture.whenStable();
+    });
+
+    it('gives the part a column in the data table', async () => {
+      const { el } = await renderParts();
+      const head = [...el.querySelectorAll('.sr-only thead th')].map((th) => th.textContent);
+      expect(head).toEqual(['Date', 'Duration', 'Retry wait']);
+      const rows = [...el.querySelectorAll('.sr-only tbody tr')].map((r) => r.textContent);
+      expect(rows).toEqual(['1 Oct4 s0 s', '8 Oct30 s26 s', '15 Oct5 s0 s']);
+    });
+
+    it('renders as a single series without partLabel or without any part', async () => {
+      const { fixture, host, el } = await renderParts();
+      const single = () => {
+        expect(el.querySelector('.tm-chart-part')).toBeNull();
+        expect(el.querySelector('ul')).toBeNull();
+        const head = [...el.querySelectorAll('.sr-only thead th')].map((th) => th.textContent);
+        expect(head).toEqual(['Date', 'Value']);
+      };
+      host.partLabel.set(undefined);
+      await fixture.whenStable();
+      single();
+
+      host.partLabel.set('Retry wait');
+      host.points.update((ps) => ps.map(({ part: _, ...p }) => p));
+      await fixture.whenStable();
+      single();
+    });
+  });
 });

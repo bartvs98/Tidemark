@@ -112,6 +112,15 @@ type Run struct {
 	FinishedAt *time.Time
 	Images     int
 	Error      string
+	Retry      RunRetry // read by Runs only
+}
+
+// RunRetry is a run's end-of-run retry of rate-limited tag lists: how long it waited before
+// asking again, how many tag lists it asked for and how many came back fresh.
+type RunRetry struct {
+	Wait  time.Duration
+	Count int
+	Fresh int
 }
 
 func (s *Store) StartRun(ctx context.Context, trigger string, at time.Time) (int64, error) {
@@ -124,6 +133,13 @@ func (s *Store) StartRun(ctx context.Context, trigger string, at time.Time) (int
 
 func (s *Store) FinishRun(ctx context.Context, id int64, at time.Time, images int, errMsg string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE check_runs SET finished_at = ?, images = ?, error = ? WHERE id = ?`, ts(at), images, errMsg, id)
+	return err
+}
+
+// RecordRetry stores a run's end-of-run retry (see RunRetry).
+func (s *Store) RecordRetry(ctx context.Context, id int64, r RunRetry) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE check_runs SET retry_wait_ms = ?, retried = ?, retried_fresh = ? WHERE id = ?`,
+		r.Wait.Milliseconds(), r.Count, r.Fresh, id)
 	return err
 }
 
@@ -909,7 +925,8 @@ func (s *Store) RunStatsSince(ctx context.Context, since time.Time) ([]RunStats,
 // when it never recorded its end).
 func (s *Store) Runs(ctx context.Context) ([]Run, error) {
 	rows, err := s.rdb.QueryContext(ctx, `
-		SELECT id, trigger, started_at, COALESCE(finished_at, ''), images, error FROM check_runs ORDER BY id`)
+		SELECT id, trigger, started_at, COALESCE(finished_at, ''), images, error, retry_wait_ms, retried, retried_fresh
+		FROM check_runs ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -918,9 +935,11 @@ func (s *Store) Runs(ctx context.Context) ([]Run, error) {
 	for rows.Next() {
 		var r Run
 		var started, finished string
-		if err := rows.Scan(&r.ID, &r.Trigger, &started, &finished, &r.Images, &r.Error); err != nil {
+		var waitMs int64
+		if err := rows.Scan(&r.ID, &r.Trigger, &started, &finished, &r.Images, &r.Error, &waitMs, &r.Retry.Count, &r.Retry.Fresh); err != nil {
 			return nil, err
 		}
+		r.Retry.Wait = time.Duration(waitMs) * time.Millisecond
 		r.StartedAt = parseTS(started)
 		if finished != "" {
 			f := parseTS(finished)

@@ -476,7 +476,11 @@ dispatch:
 	}
 	close(jobs)
 	wg.Wait()
-	s.retryStale(ctx, stale, save, after)
+	if retry := s.retryStale(ctx, stale, save, after); retry != (store.RunRetry{}) && runID != 0 {
+		if err := s.store.RecordRetry(context.WithoutCancel(ctx), runID, retry); err != nil {
+			s.log.Warn("check: can't record the retry", "err", err)
+		}
+	}
 	s.runFollowUps(ctx, followUps)
 
 	// Recorded as failed, so the next start checks again and stats don't count it as a
@@ -537,17 +541,21 @@ func retryAt(checks []staleCheck) time.Time {
 // retryAt, asking the registry again rather than reusing the refusal. The retries share one
 // FreshSince, so groups on the same repo share one request (or refusal), and run workers at
 // a time. Only a result from a fresh list replaces the one already saved; another refusal
-// keeps it. Either way the after-check hook then runs on the result kept.
-func (s *Service) retryStale(ctx context.Context, checks []staleCheck, save, after func(*group, Entry)) {
+// keeps it. Either way the after-check hook then runs on the result kept. It returns how
+// long it waited and how many groups it retried (none when cut short while waiting).
+func (s *Service) retryStale(ctx context.Context, checks []staleCheck, save, after func(*group, Entry)) store.RunRetry {
 	if len(checks) == 0 {
-		return
+		return store.RunRetry{}
 	}
+	var out store.RunRetry
 	if wait := time.Until(retryAt(checks)); wait > 0 {
+		start := time.Now()
 		select {
 		case <-time.After(wait):
 		case <-ctx.Done():
-			return
+			return store.RunRetry{Wait: time.Since(start)}
 		}
+		out.Wait = time.Since(start)
 	}
 	freshCtx := registry.FreshSince(ctx, time.Now())
 	var fresh atomic.Int32
@@ -572,7 +580,9 @@ func (s *Service) retryStale(ctx context.Context, checks []staleCheck, save, aft
 		}()
 	}
 	wg.Wait()
-	s.log.Info("check: retried rate-limited tag lists", "images", len(checks), "fresh", fresh.Load())
+	out.Count, out.Fresh = len(checks), int(fresh.Load())
+	s.log.Info("check: retried rate-limited tag lists", "images", out.Count, "fresh", out.Fresh, "waited", out.Wait.Round(time.Millisecond))
+	return out
 }
 
 // runFollowUps runs the follow-ups AfterCheck queued, followUpWorkers at a time, until

@@ -108,7 +108,7 @@ Own SVG pieces from `ui/charts` (not the barrel), with shared helpers in `ui/cha
 | Piece | For / watch out |
 |---|---|
 | `tm-stat` | A headline number, no box; pages grid them. |
-| `tm-time-chart` | One series over time as a line with a soft area. `fill` to grow to a stretched card's height. |
+| `tm-time-chart` | One series over time as a line with a soft area. Optional `part` per point with `partLabel`: a portion of the value drawn as a `muted` area under the line, with a legend (`valueLabel` names the main series), a readout row and a table column. `fill` to grow to a stretched card's height. |
 | `tm-bar-chart` | Stacked bars. `faded` for incomplete data (say why in `note` and under the chart); `fill` to grow to a stretched card's height. |
 | `tm-calendar-chart` | GitHub-style day grid, accent in four steps; scrolls inside its host on phones. |
 | `tm-bar-list` | Ranked rows with a bar; `max` shares one scale between lists side by side. |

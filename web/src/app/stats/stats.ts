@@ -271,7 +271,10 @@ export class Stats {
       this.data()?.health.durations.map((p) => ({
         at: p.at,
         value: p.ms,
-        note: `${count(p.images, 'image')}${p.failed ? ' · failed' : ''}`,
+        part: p.retryWaitMs,
+        note:
+          `${count(p.images, 'image')}${p.failed ? ' · failed' : ''}` +
+          (p.retried ? ` · ${count(p.retried, 'tag list')} retried, ${p.retriedFresh ?? 0} fresh` : ''),
       })) ?? [],
   );
   protected readonly requestBars = computed(() => {

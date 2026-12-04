@@ -118,8 +118,12 @@ export interface HealthStats {
     medianMs?: number; // runs without an error
     slowestMs?: number;
   };
-  /** One point per finished check run in range (thinned to 180 by day). */
-  durations: { at: string; ms: number; images: number; failed: boolean }[];
+  /**
+   * One point per finished check run in range (thinned to 180 by day: a thinned point is the
+   * slowest run, with that run's retry fields). `retryWaitMs` (part of `ms`): time spent waiting before the end-of-run retry of
+   * rate-limited tag lists; `retried` tag lists asked again, `retriedFresh` of them fresh. Omitted when 0.
+   */
+  durations: { at: string; ms: number; images: number; failed: boolean; retryWaitMs?: number; retried?: number; retriedFresh?: number }[];
   /** Containers whose latest attempt failed, right now. */
   failing: { name: string; kind?: FailureKind; error: string; since: string }[];
   /** Container-checks that failed over the range, per kind, most first. */

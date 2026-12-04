@@ -627,14 +627,20 @@ func TestRetryAtCountsFromLastRefusal(t *testing.T) {
 	}
 }
 
-// Retried groups share one FreshSince, so groups on the same repo share one request.
+// Retried groups share one FreshSince, so groups on the same repo share one request, and the
+// run records the retry.
 func TestStaleRetriesShareFreshSince(t *testing.T) {
 	at := time.Date(2026, 10, 18, 6, 0, 0, 0, time.UTC)
 	reg := &countingRegistry{calls: map[string]int{}, stale: at, staleFor: 2}
 	list := []docker.Container{ctr("a", "team/app:1.0.0", "sha256:1"), ctr("b", "team/app:1.0.0", "sha256:2")}
-	s := New(listSource{list: list}, reg, openStore(t, filepath.Join(t.TempDir(), "t.db")), quiet)
+	db := openStore(t, filepath.Join(t.TempDir(), "t.db"))
+	s := New(listSource{list: list}, reg, db, quiet)
 	s.Start(context.Background(), TriggerSchedule)
 	waitDone(t, s)
+	runs, err := db.Runs(context.Background())
+	if err != nil || len(runs) != 1 || runs[0].Retry.Count != 2 || runs[0].Retry.Fresh != 2 {
+		t.Errorf("recorded runs = %+v (err %v), want one with 2 retried, 2 fresh", runs, err)
+	}
 	if len(reg.fresh) != 4 {
 		t.Fatalf("tag list calls = %d, want 4 (two checks, two retries)", len(reg.fresh))
 	}

@@ -1,5 +1,16 @@
-<div #box [class]="fill() ? 'absolute inset-0' : ''">
+<div [class]="fill() ? 'absolute inset-0 flex flex-col' : ''">
 @if (chart(); as c) {
+  @if (hasParts()) {
+    <ul class="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-muted" aria-hidden="true">
+      <li class="flex items-center gap-1.5">
+        <span class="inline-block h-0.5 w-2.5 rounded-full" [style.background-color]="color()"></span>{{ mainName() }}
+      </li>
+      <li class="flex items-center gap-1.5">
+        <span class="tm-chart-part-key inline-block size-2 rounded-[2px]" [style.background-color]="tones.muted"></span>{{ partLabel() }}
+      </li>
+    </ul>
+  }
+  <div #box [class.min-h-0]="fill()" [class.flex-1]="fill()">
   <svg
     #svg
     class="tm-chart-svg"
@@ -20,6 +31,9 @@
       <text class="tm-chart-axis" data-axis="y" [attr.x]="c.left - 8" [attr.y]="g.y" text-anchor="end" dominant-baseline="middle">{{ g.label }}</text>
     }
     <path class="tm-chart-area" [attr.d]="c.area" [style.fill]="color()" />
+    @if (c.partArea) {
+      <path class="tm-chart-part" [attr.d]="c.partArea" [style.fill]="tones.muted" />
+    }
     <path class="tm-chart-line" [attr.d]="c.line" [style.stroke]="color()" />
     @for (l of c.xLabels; track $index) {
       <text class="tm-chart-axis" data-axis="x" [attr.x]="l.x" [attr.y]="c.base + 16" [attr.text-anchor]="l.anchor">{{ l.text }}</text>
@@ -31,11 +45,12 @@
     <!-- The whole plot is the hit area: the crosshair snaps to the nearest point. -->
     <rect [attr.x]="c.left" [attr.y]="0" [attr.width]="c.plotW" [attr.height]="c.base" fill="transparent" />
   </svg>
+  </div>
   @if (tip(); as t) {
     <tm-chart-tip [id]="tipId" [heading]="t.heading" [rows]="t.rows" [note]="t.note" [anchor]="t.anchor" />
   }
 } @else {
-  <div class="flex items-center justify-center rounded-md text-sm text-fg-muted" [class.h-full]="fill()" [style.height.px]="fill() ? null : height()">
+  <div class="flex items-center justify-center rounded-md text-sm text-fg-muted" [class.flex-1]="fill()" [style.height.px]="fill() ? null : height()">
     {{ empty() }}
   </div>
 }
@@ -46,11 +61,11 @@
     <table>
       <caption>{{ label() }}</caption>
       <thead>
-        <tr><th scope="col">Date</th><th scope="col">Value</th>@if (hasNotes()) {<th scope="col">Note</th>}</tr>
+        <tr><th scope="col">Date</th><th scope="col">{{ hasParts() ? mainName() : 'Value' }}</th>@if (hasParts()) {<th scope="col">{{ partLabel() }}</th>}@if (hasNotes()) {<th scope="col">Note</th>}</tr>
       </thead>
       <tbody>
         @for (p of points(); track $index) {
-          <tr><td>{{ dateText(p.at) }}</td><td>{{ format()(p.value) }}</td>@if (hasNotes()) {<td>{{ p.note ?? '' }}</td>}</tr>
+          <tr><td>{{ dateText(p.at) }}</td><td>{{ format()(p.value) }}</td>@if (hasParts()) {<td>{{ partText(p) }}</td>}@if (hasNotes()) {<td>{{ p.note ?? '' }}</td>}</tr>
         }
       </tbody>
     </table>

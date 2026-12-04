@@ -1,12 +1,14 @@
 import { Component, computed, effect, ElementRef, inject, input, LOCALE_ID, signal, viewChild } from '@angular/core';
 import { formatDate } from '@angular/common';
 import { ChartTone, closeTipOn, focusVisible, labelWidth, observeWidth, stepIndex, TONE_COLOR, yScale } from '../chart-tip/chart';
-import { TmChartTip } from '../chart-tip/chart-tip';
+import { ChartTipRow, TmChartTip } from '../chart-tip/chart-tip';
 
 export interface TimePoint {
   /** ISO-8601 time. */
   at: string;
   value: number;
+  /** A portion of `value` (0 … value), drawn as a second series with `partLabel`. */
+  part?: number;
   /** Extra line in the tooltip and the table. */
   note?: string;
 }
@@ -22,7 +24,8 @@ const FALLBACK_WIDTH = 600;
 
 /**
  * One series over time: a 2 px line over a soft area, with a crosshair and tooltip that snap
- * to the nearest point. Fills its container's width; `height` is the whole chart, x labels
+ * to the nearest point. With `partLabel` and points that have a `part`, that portion of each
+ * value is drawn as a `muted` area under the line (same y axis), with a legend above the plot. Fills its container's width; `height` is the whole chart, x labels
  * included. With `fill` it grows to its parent's height (at least `height`), for a card
  * stretched by a taller neighbour.
  *
@@ -60,6 +63,10 @@ export class TmTimeChart {
   /** Grow to the parent's height (at least `height`): for a card stretched by a taller neighbour. */
   readonly fill = input(false);
   readonly empty = input('Fills in after a few check runs');
+  /** Name of the main series in the legend and readout when there's a part series; defaults to `label`. */
+  readonly valueLabel = input<string>();
+  /** Name of the part series (`TimePoint.part`); without it parts aren't drawn. */
+  readonly partLabel = input<string>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly locale = inject(LOCALE_ID);
@@ -85,6 +92,10 @@ export class TmTimeChart {
   }
 
   protected readonly hasNotes = computed(() => this.points().some((p) => p.note));
+  /** A part series to draw: a `partLabel` and at least one point with a part. */
+  protected readonly hasParts = computed(() => !!this.partLabel() && this.points().some((p) => (p.part ?? 0) > 0));
+  protected readonly mainName = computed(() => this.valueLabel() ?? this.label());
+  protected readonly tones = TONE_COLOR;
   protected readonly color = computed(() => TONE_COLOR[this.tone()]);
   protected readonly width = computed(() => this.measured() || FALLBACK_WIDTH);
   protected readonly drawHeight = computed(() => (this.fill() && this.boxHeight()) || this.height());
@@ -132,6 +143,13 @@ export class TmTimeChart {
     xs.forEach((x, i) => (line += `${i ? 'L' : 'M'}${r(x)} ${r(ys[i])}`));
     const area = `${line}L${r(xs[xs.length - 1])} ${base}L${r(xs[0])} ${base}Z`;
 
+    // The part series: an area from the baseline up to each point's part, under the line.
+    let partArea = '';
+    if (this.hasParts()) {
+      xs.forEach((x, i) => (partArea += `${i ? 'L' : 'M'}${r(x)} ${r(yOf(partOf(pts[i])))}`));
+      partArea += `L${r(xs[xs.length - 1])} ${base}L${r(xs[0])} ${base}Z`;
+    }
+
     const grid = y.ticks.map((v, i) => ({ y: Math.round(yOf(v)) + 0.5, label: yLabels[i] }));
 
     // Evenly spaced date labels, as many as fit (2 … 5): first starts, last ends at the edge.
@@ -147,7 +165,7 @@ export class TmTimeChart {
       };
     });
 
-    return { left, plotW, plotH, base, xs, ys, line, area, grid, xLabels, top: TOP };
+    return { left, plotW, plotH, base, xs, ys, line, area, partArea, grid, xLabels, top: TOP };
   });
 
   private axisFormat(span: number): string {
@@ -168,10 +186,24 @@ export class TmTimeChart {
       y: c.ys[i],
       anchor: { x: (box?.left ?? 0) + c.xs[i], y: (box?.top ?? 0) + c.ys[i] - 4 },
       heading: this.dateText(p.at),
-      rows: [{ value: this.format()(p.value) }],
+      rows: this.tipRows(p),
       note: p.note,
     };
   });
+
+  private tipRows(p: TimePoint): ChartTipRow[] {
+    const format = this.format();
+    if (!this.hasParts()) return [{ value: format(p.value) }];
+    const rows: ChartTipRow[] = [{ value: format(p.value), name: this.mainName(), tone: this.tone() }];
+    const part = partOf(p);
+    if (part > 0) rows.push({ value: format(part), name: this.partLabel(), tone: 'muted' });
+    return rows;
+  }
+
+  /** Table cell for the part series. */
+  protected partText(p: TimePoint): string {
+    return this.format()(partOf(p));
+  }
 
   protected onPointer(e: PointerEvent, svg: Element): void {
     const c = this.chart();
@@ -197,6 +229,11 @@ export class TmTimeChart {
   protected onFocus(svg: Element): void {
     if (this.active() === null && focusVisible(svg)) this.active.set(this.points().length - 1);
   }
+}
+
+/** The point's part, kept inside 0 … value. */
+function partOf(p: TimePoint): number {
+  return Math.min(Math.max(p.part ?? 0, 0), p.value);
 }
 
 function r(v: number): number {

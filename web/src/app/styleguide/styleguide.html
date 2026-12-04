@@ -474,6 +474,15 @@
       <tm-card heading="Up to date" data-testid="chart-time">
         <tm-time-chart label="Up to date" [points]="tidePoints" [max]="1" [format]="percent" [fill]="true" />
       </tm-card>
+      <tm-card heading="Check duration" data-testid="chart-time-part">
+        <tm-time-chart
+          label="Check duration"
+          [points]="durationPoints"
+          [format]="formatDuration"
+          valueLabel="Duration"
+          partLabel="Retry wait"
+        />
+      </tm-card>
       <tm-card heading="Releases per month" data-testid="chart-stacked">
         <tm-bar-chart label="Releases per month" [bars]="releaseMonths" />
       </tm-card>
@@ -511,7 +520,7 @@
       </tm-card>
     </div>
     <p class="mt-1 font-mono text-xs text-fg-muted">
-      tm-time-chart · tm-bar-chart (stacked by segment tone) · fill grows either with a stretched card · tm-bar-list (optional max) · tm-calendar-chart (days, format, empty)
+      tm-time-chart (optional part series: partLabel, valueLabel) · tm-bar-chart (stacked by segment tone) · fill grows either with a stretched card · tm-bar-list (optional max) · tm-calendar-chart (days, format, empty)
     </p>
   </section>
 

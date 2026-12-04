@@ -20,6 +20,14 @@
 .tm-chart-area {
   fill-opacity: 0.1;
 }
+/* The part series (muted): stronger than the main area so it reads without hovering. */
+.tm-chart-part {
+  fill-opacity: 0.35;
+}
+/* Its legend key, matching the area. */
+.tm-chart-part-key {
+  opacity: 0.35;
+}
 .tm-chart-line {
   fill: none;
   stroke-width: 2;
