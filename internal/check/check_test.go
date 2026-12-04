@@ -594,7 +594,7 @@ func TestStaleTagsAreRetried(t *testing.T) {
 			s := New(listSource{list: []docker.Container{app}}, reg, openStore(t, filepath.Join(t.TempDir(), "t.db")), quiet)
 			var hooked []resolve.Result
 			s.SetAfterCheck(func(_ context.Context, _ docker.Container, _ rules.Rules, r resolve.Result) func(context.Context) {
-				hooked = append(hooked, r) // workers are done before the retry, so no race
+				hooked = append(hooked, r) // one image: the hook never runs twice at once (retries run in parallel)
 				return nil
 			})
 			s.Start(context.Background(), TriggerSchedule) // no FreshSince of its own
@@ -612,6 +612,45 @@ func TestStaleTagsAreRetried(t *testing.T) {
 				t.Errorf("after-check hook got %+v, want one call with TagsFrom %v", hooked, tc.wantFrom)
 			}
 		})
+	}
+}
+
+// The retry waits staleRetryDelay from the last refusal, not from the end of the run.
+func TestRetryAtCountsFromLastRefusal(t *testing.T) {
+	defer func(d time.Duration) { staleRetryDelay = d }(staleRetryDelay)
+	staleRetryDelay = 30 * time.Second
+	early := time.Date(2026, 12, 4, 6, 0, 0, 0, time.UTC)
+	late := early.Add(20 * time.Second)
+	got := retryAt([]staleCheck{{at: late}, {at: early}})
+	if want := late.Add(30 * time.Second); !got.Equal(want) {
+		t.Errorf("retryAt = %v, want %v", got, want)
+	}
+}
+
+// Retried groups share one FreshSince, so groups on the same repo share one request, and the
+// run records the retry.
+func TestStaleRetriesShareFreshSince(t *testing.T) {
+	at := time.Date(2026, 10, 18, 6, 0, 0, 0, time.UTC)
+	reg := &countingRegistry{calls: map[string]int{}, stale: at, staleFor: 2}
+	list := []docker.Container{ctr("a", "team/app:1.0.0", "sha256:1"), ctr("b", "team/app:1.0.0", "sha256:2")}
+	db := openStore(t, filepath.Join(t.TempDir(), "t.db"))
+	s := New(listSource{list: list}, reg, db, quiet)
+	s.Start(context.Background(), TriggerSchedule)
+	waitDone(t, s)
+	runs, err := db.Runs(context.Background())
+	if err != nil || len(runs) != 1 || runs[0].Retry.Count != 2 || runs[0].Retry.Fresh != 2 {
+		t.Errorf("recorded runs = %+v (err %v), want one with 2 retried, 2 fresh", runs, err)
+	}
+	if len(reg.fresh) != 4 {
+		t.Fatalf("tag list calls = %d, want 4 (two checks, two retries)", len(reg.fresh))
+	}
+	if reg.fresh[2].IsZero() || !reg.fresh[2].Equal(reg.fresh[3]) {
+		t.Errorf("retry FreshSince = %v and %v, want one shared time", reg.fresh[2], reg.fresh[3])
+	}
+	for _, c := range list {
+		if e, ok := s.Result(c); !ok || !e.Result.TagsFrom.IsZero() {
+			t.Errorf("%s after retry = %+v ok=%v, want a fresh list", c.Name, e, ok)
+		}
 	}
 }
 

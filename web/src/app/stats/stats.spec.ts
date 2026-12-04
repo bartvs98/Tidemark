@@ -189,6 +189,23 @@ describe('Stats', () => {
     return (await render(stats)).nativeElement as HTMLElement;
   }
 
+  it('draws the retry wait under the check duration, and notes retried tag lists', async () => {
+    const base = fixture();
+    const durations = [
+      base.health.durations[0],
+      { at: '2026-10-20T06:00:00Z', ms: 42_000, images: 9, failed: false, retryWaitMs: 26_000, retried: 3, retriedFresh: 2 },
+    ];
+    const el = await renderAgain({ ...base, health: { ...base.health, durations } });
+    const chart = el.querySelector('tm-time-chart[label="Check duration"]')!;
+    expect(chart.querySelector('.tm-chart-part')).not.toBeNull();
+    expect(chart.querySelector('ul')?.textContent).toMatch(/Duration\s*Retry wait/);
+    const rows = [...chart.querySelectorAll('.sr-only tbody tr')].map((r) => flat(r.textContent!));
+    expect(rows[0]).not.toContain('retried');
+    expect(rows[1]).toContain('42 s');
+    expect(rows[1]).toContain('26 s');
+    expect(rows[1]).toContain('9 images · 3 tag lists retried, 2 fresh');
+  });
+
   it('marks lower bounds with a plus', async () => {
     const base = fixture();
     const stats = withBehind({ containers: base.behind.containers.map((c) => ({ ...c, releasesPartial: c.name === 'grafana' })) });

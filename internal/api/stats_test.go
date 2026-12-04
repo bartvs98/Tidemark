@@ -232,7 +232,7 @@ func TestStatsFromHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	addRun := func(trigger string, start time.Time, took time.Duration, images int, errMsg string) {
+	addRun := func(trigger string, start time.Time, took time.Duration, images int, errMsg string) int64 {
 		id, err := db.StartRun(ctx, trigger, start)
 		if err != nil {
 			t.Fatal(err)
@@ -240,10 +240,14 @@ func TestStatsFromHistory(t *testing.T) {
 		if took > 0 {
 			_ = db.FinishRun(ctx, id, start.Add(took), images, errMsg)
 		}
+		return id
 	}
 	addRun("startup", ago(60*day), 9*time.Second, 3, "can't reach Docker") // out of the 30 days
 	addRun("schedule", ago(20*day), 2*time.Second, 3, "")
-	addRun("schedule", ago(10*day), 4*time.Second, 3, "")
+	waited := addRun("schedule", ago(10*day), 4*time.Second, 3, "")
+	if err := db.RecordRetry(ctx, waited, store.RunRetry{Wait: 3 * time.Second, Count: 2, Fresh: 1}); err != nil {
+		t.Fatal(err)
+	}
 	addRun("schedule", ago(5*day), 9*time.Second, 1, "cancelled at shutdown") // failed: not in median or slowest
 	addRun("manual", ago(2*day), 3*time.Second, 3, "")
 	addRun("manual", ago(time.Minute), 0, 0, "") // still running
@@ -327,6 +331,8 @@ func TestStatsFromHistory(t *testing.T) {
 	}
 	if d := out.Health.Durations; len(d) != 4 || d[0].Ms != 2000 || d[0].Images != 3 || d[0].Failed || !d[2].Failed {
 		t.Errorf("durations = %+v", d)
+	} else if d[1].RetryWaitMs != 3000 || d[1].Retried != 2 || d[1].RetriedFresh != 1 || d[0].RetryWaitMs != 0 || d[0].Retried != 0 {
+		t.Errorf("retry in durations = %+v, want 3 s, 2 retried, 1 fresh on the second run only", d)
 	}
 	if r := out.Upstream.Repos; len(r) != 1 || r[0].Repo != "team/app" || r[0].URL != "https://github.com/team/app" ||
 		!reflect.DeepEqual(r[0].Containers, []string{"app"}) || r[0].Releases != 2 || r[0].Breaking != 0 ||

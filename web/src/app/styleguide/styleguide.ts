@@ -50,6 +50,7 @@ import { ReviewActions } from '../detail/review-actions/review-actions';
 import { AiSummary } from '../detail/ai-summary/ai-summary';
 import { History } from '../detail/history/history';
 import { AiState, HistoryEntry } from '../detail/detail-types';
+import { formatDuration } from '../detail/ai-format';
 import { ContainerRuleProblems } from '../dashboard/rule-problems/rule-problems';
 
 /** A sample container from an image ref ("jellyfin/jellyfin:10.9.11", "ghcr.io/owner/app:v1"). */
@@ -789,6 +790,19 @@ export class Styleguide {
     return { at, value: (25 - Math.max(0, behind)) / 25, note: `${25 - Math.max(0, behind)} of 25 checked` };
   });
   protected readonly tideOnePoint: TimePoint[] = [this.tidePoints[0]];
+  protected readonly formatDuration = formatDuration;
+  /** Check duration per run, 6-hourly for 10 days; some runs waited for the retry of rate-limited tag lists (the part). */
+  protected readonly durationPoints: TimePoint[] = Array.from({ length: 40 }, (_, i) => {
+    const at = new Date(Date.UTC(2026, 10, 20, 6) + i * 6 * 3_600_000).toISOString();
+    const wait = i % 9 === 4 ? 22_000 + (i % 4) * 2_000 : 0;
+    const retried = wait ? 2 + (i % 3) : 0;
+    return {
+      at,
+      value: 4_000 + (i % 5) * 600 + wait,
+      part: wait,
+      note: `24 images${retried ? ` · ${retried} tag lists retried, ${retried - 1} fresh` : ''}`,
+    };
+  });
   /** Applied updates per week, 13 weeks. */
   protected readonly appliedWeeks: ChartBar[] = [2, 0, 3, 5, 1, 0, 4, 2, 6, 1, 3, 0, 2].map((n, i) => ({
     label: new Date(Date.UTC(2026, 6, 27) + i * 7 * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),

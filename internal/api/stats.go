@@ -239,6 +239,11 @@ type durationJSON struct {
 	Ms     int64     `json:"ms"`
 	Images int       `json:"images"`
 	Failed bool      `json:"failed"`
+	// The end-of-run retry of rate-limited tag lists: the part of Ms spent waiting for it,
+	// the tag lists asked again and how many came back fresh.
+	RetryWaitMs  int64 `json:"retryWaitMs,omitempty"`
+	Retried      int   `json:"retried,omitempty"`
+	RetriedFresh int   `json:"retriedFresh,omitempty"`
 }
 
 type failingJSON struct {
@@ -1184,7 +1189,10 @@ func (s *Server) healthStats(d *statsData) healthJSON {
 	}
 	finished = thin(finished, func(r store.Run) time.Time { return *r.FinishedAt }, func(cur, next store.Run) bool { return runMs(next) > runMs(cur) })
 	for _, r := range finished {
-		out.Durations = append(out.Durations, durationJSON{At: r.FinishedAt.UTC(), Ms: runMs(r), Images: r.Images, Failed: r.Error != ""})
+		out.Durations = append(out.Durations, durationJSON{
+			At: r.FinishedAt.UTC(), Ms: runMs(r), Images: r.Images, Failed: r.Error != "",
+			RetryWaitMs: min(r.Retry.Wait.Milliseconds(), runMs(r)), Retried: r.Retry.Count, RetriedFresh: r.Retry.Fresh,
+		})
 	}
 
 	for _, cc := range d.current {
