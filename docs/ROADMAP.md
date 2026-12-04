@@ -30,6 +30,9 @@ Not planned. An idea becomes a step when the owner picks it.
 
 - **More notifiers**: ntfy, Discord, webhook (the notifier is already an interface).
 - **Homepage/Homarr widget** endpoint and **Prometheus metrics**.
+- **Open a stack in your Docker manager.** A link on each stack (section header, detail page, maybe the Telegram message) that opens it in the tool you manage it with, so going from "this needs an update" to updating takes one click. Not tied to one tool: a URL template in config, e.g. `TIDEMARK_STACK_URL=https://arcane.example.com/projects/{stack}`, with `{stack}` (and maybe `{service}`, `{container}`) filled in. No link for standalone containers or when it's unset.
+  - **The catch:** containers only carry the Compose project *name* (`com.docker.compose.project`); some tools put their own ID in the URL. Arcane's `/projects/<id>` takes an ID, not the name, and a Nov 2026 snapshot has no Arcane label on the containers that would give it. Portainer's stack URL also needs its endpoint and stack IDs. Dockge uses the name (`/compose/<name>`); Dockhand isn't checked yet.
+  - **Ways to get the ID**, cheapest first: check whether the tool also accepts the name (or redirects a search for it); a per-stack override in `config.yaml` (`stacks: { media: { url: … } }`) that's always there as a fallback; resolving name → ID through the tool's API (needs an API key and one adapter per tool, so only if a template can't cover it).
 
 ### Settings and AI
 
