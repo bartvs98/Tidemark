@@ -34,17 +34,17 @@ cd web; npm start                                                              #
 
 ## How we work
 
-- **Complex tasks go through the `orchestrator` skill** (planning, contracts, subagents, integration). Simple tasks run inline.
+- **Every roadmap step, and other work across several packages, starts with the `orchestrator` skill:** it plans, then decides what goes to subagents. The owner wants subagents used whenever its rule says so; no need to ask. Everything else runs inline.
 - **UI is built only from design-system pieces** ([DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md), including its rules), and each piece and state is on `/styleguide`.
 - **Look before you report a UI change:** the **`verify` skill** builds, runs against the snapshot and screenshots. Shoot only what changed.
 - **Release only when the owner asks**, with hand-written notes. Only release tags push the image ([ARCHITECTURE → Deployment and CI](docs/ARCHITECTURE.md#deployment-and-ci)); check runs with `gh run list`.
 
 ## Done means
 
-Every change, inline or orchestrated:
+Every change, inline or with subagents:
 
 - All tests green; `go vet` and `gofmt -l .` clean.
-- **Docs updated:** remove a finished step from ROADMAP; update FEATURES / ARCHITECTURE / README / DESIGN-SYSTEM as relevant. Docs describe what's built; each fact lives in one doc (link, don't repeat). Plans live in the ROADMAP step (ARCHITECTURE may sketch tables and endpoints, marked "later").
+- **Docs updated:** remove a finished step from ROADMAP; update FEATURES / ARCHITECTURE / README / DESIGN-SYSTEM as relevant. Docs describe what's built; each fact lives in one doc (link, don't repeat). Plans live in the ROADMAP step (ARCHITECTURE may sketch tables and endpoints, marked "later"). This file gets rules only, no list of what's built.
 - **Docs-sync check** (roadmap steps, and fixes that change behaviour, config or the API): run the **`docs-sync` skill** with the facts that changed, and fix what it reports in the same commit. For small fixes and docs-only PRs, check inline.
 - **README images** when the dashboard looks noticeably different (header, hero, list/tile layout, colours): see the `verify` skill.
 
@@ -54,7 +54,7 @@ Every change, inline or orchestrated:
 - Commit messages end with the commit attribution line the session is given.
 - Push, then `gh pr create`: title like the commit subject; body only what changed, ending with the PR attribution line. How it was verified and what the owner should look at go in the chat summary.
 - CI tests and builds the image on the PR without publishing it (`gh pr checks`; docs-only PRs have no checks).
-- **The owner reviews and squash-merges; don't merge yourself.** Afterwards: `git switch main && git pull`, delete the local branch.
+- **The owner reviews and merges; don't merge yourself.** Afterwards: `git switch main && git pull`, delete the local branch.
 
 ## Gotchas
 
