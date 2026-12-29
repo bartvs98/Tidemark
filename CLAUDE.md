@@ -51,15 +51,13 @@ Every change, inline or with subagents:
 ## Branch → PR
 
 - **Never commit to `main`.** Branch off an up-to-date `main`: `step-14-…`, `fix-…`, `docs-…`. Repo: github.com/bartvs98/Tidemark.
-- Commit messages end with the commit attribution line the session is given.
-- Push, then `gh pr create`: title like the commit subject; body only what changed, ending with the PR attribution line. How it was verified and what the owner should look at go in the chat summary.
+- Push, then `gh pr create`: title like the commit subject; body only what changed. How it was verified and what the owner should look at go in the chat summary.
 - CI tests and builds the image on the PR without publishing it (`gh pr checks`; docs-only PRs have no checks).
 - **The owner reviews and merges; don't merge yourself.** Afterwards: `git switch main && git pull`, delete the local branch.
 
 ## Gotchas
 
 - **`ng test --include`** takes a spec path; a folder glob like `src/app/dashboard/**` also matches `.html` files and fails.
-- **`ng serve` must bind `127.0.0.1`** (set in `angular.json`); on `[::1]` Firefox on Windows waits ~2 s per connection.
 - **GitHub quota:** without `TIDEMARK_GITHUB_TOKEN`, 60 API requests/hour per IP, so don't loop verify runs (the `verify` skill says how to reuse notes). Without notes, levels only reflect version jumps.
 - **Migrations are append-only:** never edit an existing `internal/store/migrations/NNNN_*.sql`, even one only on an unmerged branch (the owner runs branches against their own data dir, so it's already applied); add the next number. Test the upgrade with verify `--data` pointing at an older `.verify/<run>/data`.
 - **Bundles:** `ui/markdown/markdown` (marked + DOMPurify) is deliberately not in the `ui` barrel; import it directly, from lazy routes only.
