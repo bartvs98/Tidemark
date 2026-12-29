@@ -265,7 +265,7 @@ What the pages show is in [FEATURES §1](FEATURES.md#1-dashboard) and [§6](FEAT
   - **AI summary** (`detail/ai-summary/`): POSTs to `…/summary`, then reloads the detail (the level may rise); while `ai.generating` is true (an auto run) it reloads every 4 s, paused like the dashboard while the tab is hidden.
 - **Stats** (`stats/`): one `httpResource` on `/api/stats?range=…`, the last good response kept while another range loads; the range is stored as `tidemark.statsRange` (localStorage). Sections are `tm-section`s with the chart pieces from `ui/charts` (kept out of the `ui` barrel so they stay in the lazy chunks); text helpers in `stats/stats-format.ts`.
 - **Settings dialog** (`settings/settings-dialog.ts` + `.html`, a `tm-dialog size="lg" flush` with `.tm-tabs-vertical` pages: General, Checks, Notifications, AI, GitHub; the page is kept between opens): fetches `/api/settings` each time it opens; the Notifications section's **Send test message** posts to `/api/notifications/test` and reloads it.
-- Dev: `ng serve` (bound to 127.0.0.1) with a proxy for `/api` → `localhost:8080`.
+- Dev: `ng serve` (bound to `127.0.0.1` in `angular.json`, because on `[::1]` Firefox on Windows waits ~2 s per connection) with a proxy for `/api` → `localhost:8080`.
 
 ## Security
 
