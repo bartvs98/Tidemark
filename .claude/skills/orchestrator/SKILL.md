@@ -13,6 +13,7 @@ Decide inline or subagents in the plan and say which in one line, e.g. "Subagent
 
 - **Subagents** when at least two parts can be built at the same time once the contract is written, and each is substantial (a new Go package with its tests, new tables with their endpoints, a new page). The owner has asked for this, so it needs no extra permission.
 - **Inline** when the work mostly changes existing code, when each part waits for the one before, or when a part is quicker to do than to brief.
+- **If both apply** (substantial new parts in work that mostly changes existing code), use subagents for the new parts and do the rest inline.
 
 ## With subagents
 
