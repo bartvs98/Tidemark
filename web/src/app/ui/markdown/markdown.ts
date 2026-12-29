@@ -166,6 +166,7 @@ export function renderMarkdown(markdown: string, githubRepo?: string, flags: Mar
     });
   }
   const frag = DOMPurify.sanitize(md.parse(markdown, { async: false }) as string, PURIFY);
+  if (!frag) return ''; // DOMPurify couldn't build a document: show nothing rather than unsanitised HTML
   imagesToLinks(frag);
   underlineMatches(frag, flags);
   const out = document.createElement('div');
